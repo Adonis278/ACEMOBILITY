@@ -1,7 +1,5 @@
 "use server";
 
-import { collection, addDoc, serverTimestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import nodemailer from "nodemailer";
 
 export interface BookingData {
@@ -16,41 +14,25 @@ export interface BookingData {
   message: string;
 }
 
-export interface BookingResult {
+export interface NotifyResult {
   success: boolean;
   error?: string;
-  bookingId?: string;
 }
 
-export async function submitBooking(data: BookingData): Promise<BookingResult> {
-  // ── 1. Save to Firestore ──────────────────────────────────────────────────
-  let bookingId: string | undefined;
-  try {
-    const docRef = await addDoc(collection(db, "consultations"), {
-      name: data.name,
-      email: data.email,
-      phone: data.phone,
-      bookingType: data.bookingType,
-      organization: data.organization ?? null,
-      age: data.age,
-      serviceInterest: data.serviceInterest,
-      preferredDate: data.preferredDate ?? null,
-      message: data.message,
-      status: "pending",
-      createdAt: serverTimestamp(),
-    });
-    bookingId = docRef.id;
-  } catch (err) {
-    console.error("Firestore write error:", err);
-    return { success: false, error: "Failed to save your booking. Please try again." };
-  }
-
-  // ── 2. Send email notification ────────────────────────────────────────────
+/**
+ * Server action: fires email + SMS notifications after the client has
+ * already saved the booking to Firestore and obtained a bookingId.
+ */
+export async function sendBookingNotification(
+  data: BookingData,
+  bookingId: string
+): Promise<NotifyResult> {
   const smtpConfigured =
     process.env.SMTP_USER &&
     process.env.SMTP_PASS &&
     process.env.SMTP_USER !== "your-gmail@gmail.com";
 
+  // ── Email notification ────────────────────────────────────────────────────
   if (smtpConfigured) {
     try {
       const transporter = nodemailer.createTransport({
@@ -90,12 +72,11 @@ Reply to this email or call ${data.phone} to follow up.
         text: body,
       });
     } catch (err) {
-      // Non-fatal — booking is already saved; log and continue
       console.error("Email notification error:", err);
     }
   }
 
-  // ── 3. Send SMS notification (Twilio) ─────────────────────────────────────
+  // ── SMS notification (Twilio) ─────────────────────────────────────────────
   const twilioConfigured =
     process.env.TWILIO_ACCOUNT_SID &&
     process.env.TWILIO_AUTH_TOKEN &&
@@ -112,10 +93,10 @@ Reply to this email or call ${data.phone} to follow up.
         to: process.env.NOTIFICATION_PHONE!,
       });
     } catch (err) {
-      // Non-fatal — booking is already saved; log and continue
       console.error("SMS notification error:", err);
     }
   }
 
-  return { success: true, bookingId };
+  return { success: true };
 }
+

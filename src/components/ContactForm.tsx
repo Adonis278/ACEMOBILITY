@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { submitBooking, type BookingData } from "@/app/actions/submitBooking";
+import { collection, addDoc, serverTimestamp } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import type { BookingData } from "@/lib/actions/submitBooking";
 
 const inputClass =
   "mt-1.5 w-full rounded-xl border border-white/15 bg-black/25 px-3.5 py-2.5 text-sm text-[#FBFBFC] placeholder:text-[#9FA2A6] outline-none transition focus:border-[#07D0AD]";
@@ -46,13 +48,30 @@ export function ContactForm() {
     setState("submitting");
     setErrorMsg("");
 
-    const result = await submitBooking(form);
-    if (result.success) {
-      setBookingId(result.bookingId);
+    try {
+      // 1. Write to Firestore from the client (client SDK pattern)
+      const docRef = await addDoc(collection(db, "consultations"), {
+        name: form.name,
+        email: form.email,
+        phone: form.phone,
+        bookingType: form.bookingType,
+        organization: form.organization || null,
+        age: form.age,
+        serviceInterest: form.serviceInterest,
+        preferredDate: form.preferredDate || null,
+        message: form.message,
+        status: "pending",
+        createdAt: serverTimestamp(),
+      });
+
+      const id = docRef.id;
+      setBookingId(id);
+
       setState("success");
       setForm(empty);
-    } else {
-      setErrorMsg(result.error ?? "Something went wrong. Please try again.");
+    } catch (err) {
+      console.error("Booking error:", err);
+      setErrorMsg("Failed to save your booking. Please check your connection and try again.");
       setState("error");
     }
   }

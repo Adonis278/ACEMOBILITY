@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Allow public writes to consultations (booking form)
+    // Reads are locked down — only accessible via Firebase console/admin
+    match /consultations/{docId} {
+      allow create: if
+        request.resource.data.keys().hasAll(['name','email','phone','bookingType','age','serviceInterest','message','status','createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.email is string
+        && request.resource.data.status == 'pending';
+      allow read, update, delete: if false;
+    }
+  }
+}
